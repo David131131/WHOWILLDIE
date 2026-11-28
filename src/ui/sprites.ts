@@ -19,6 +19,10 @@ const PAL: Record<string, string> = {
   F: '#8d6a4b', // moth body light
   m: '#a89b84', // moth wing
   M: '#6f6656', // moth wing pattern
+  O: '#5b7a3f', // toad green
+  o: '#34482a', // toad dark
+  e: '#d9b23a', // cat eyes
+  n: '#34303d', // cat fur
   c: '#d8c9a3', // card face
   C: '#a8987a', // card face shade
 };
@@ -41,7 +45,9 @@ function drawGrid(rows: string[], scale = 1): HTMLCanvasElement {
   return cv;
 }
 
-export type PortraitKind = 'rat' | 'crow' | 'moth' | 'you';
+import type { CharacterId } from '../characters';
+
+export type PortraitKind = CharacterId;
 
 const PORTRAITS: Record<PortraitKind, string[]> = {
   rat: [
@@ -98,7 +104,7 @@ const PORTRAITS: Record<PortraitKind, string[]> = {
     '......kffk......',
     '.......kk.......',
   ],
-  you: [
+  hood: [
     '................',
     '.....kkkkkk.....',
     '....kKKKKKKk....',
@@ -114,6 +120,42 @@ const PORTRAITS: Record<PortraitKind, string[]> = {
     '...kKKKKKKKKk...',
     '..kKKKKKKKKKKk..',
     '..kKKKKKKKKKKk..',
+    '................',
+  ],
+  toad: [
+    '................',
+    '................',
+    '..kkk......kkk..',
+    '.kOOOk....kOOOk.',
+    '.kOrkOkkkkOkrOk.',
+    '.kOOOOOOOOOOOOk.',
+    'kOOoOOOOOOOOoOOk',
+    'kOooOOOOOOOOooOk',
+    'kOOOkkkkkkkkOOOk',
+    'kOOOOOOOOOOOOOOk',
+    '.kOWWWWWWWWWWOk.',
+    '.kOWwWWWWWWwWOk.',
+    '..kOOWWWWWWOOk..',
+    '...kkOOOOOOkk...',
+    '..kOok....kOok..',
+    '..kkk......kkk..',
+  ],
+  cat: [
+    '................',
+    '..k..........k..',
+    '.knk........knk.',
+    '.kpnk......knpk.',
+    '.knnnkkkkkknnnk.',
+    '.knnnnnnnnnnnnk.',
+    'knnnnnnnnnnnnnnk',
+    'knneennnnnneennk',
+    'knneknnnnnneknnk',
+    'knnnnnnnnnnnnnnk',
+    'kngnnnnppnnnngnk',
+    '.kngnnknnknngnk.',
+    '..knnnnkknnnnk..',
+    '...kknnnnnnkk...',
+    '.....kkkkkk.....',
     '................',
   ],
 };

@@ -13,8 +13,12 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "peer": "1.0.2",
     "typescript": "5.8.3",
     "vite": "6.3.5",
     "vitest": "3.2.4"
+  },
+  "dependencies": {
+    "peerjs": "1.5.4"
   }
 }
