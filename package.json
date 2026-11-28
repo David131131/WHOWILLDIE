@@ -10,13 +10,15 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lan": "vite build && node scripts/lan-server.mjs"
   },
   "devDependencies": {
     "peer": "1.0.2",
     "typescript": "5.8.3",
     "vite": "6.3.5",
-    "vitest": "3.2.4"
+    "vitest": "3.2.4",
+    "ws": "8.23.1"
   },
   "dependencies": {
     "peerjs": "1.5.4"
