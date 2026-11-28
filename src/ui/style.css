@@ -38,8 +38,12 @@ html, body {
   font-smooth: never;
   text-rendering: optimizeSpeed;
   -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
   user-select: none;
 }
+
+/* Inputs must stay typable even though the page turns off text selection (Safari needs the prefix). */
+input, textarea { -webkit-user-select: text; user-select: text; }
 
 canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 

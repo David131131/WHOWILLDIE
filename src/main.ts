@@ -294,7 +294,9 @@ function profileScreen(): void {
     roomScreen();
   };
   next.onclick = go;
-  name.onkeydown = (e) => e.key === 'Enter' && go();
+  name.onkeydown = (e) => {
+    if (e.key === 'Enter') go();
+  };
   const nameRow = el('div', 'name-row');
   nameRow.append(name, count);
   const actions = el('div', 'menu-buttons');
@@ -327,7 +329,9 @@ function roomScreen(): void {
   const join = el('button', 'btn', '进入房间');
   const doJoin = () => void startJoining(code.value);
   join.onclick = doJoin;
-  code.onkeydown = (e) => e.key === 'Enter' && doJoin();
+  code.onkeydown = (e) => {
+    if (e.key === 'Enter') doJoin();
+  };
   const joinRow = el('div', 'join-row');
   joinRow.append(code, join);
   const or = el('div', 'or', '或者输入朋友的房间码');
