@@ -4,13 +4,31 @@ import { GameHost } from './net/host';
 import { joinRoom, openRoom, type Guest, type Room } from './net/peer';
 import type { ClientLink, LobbyInfo, ToClient, ToHost } from './net/protocol';
 import { el, overlay, SPEED, toast } from './ui/dom';
-import { unlockAudio } from './ui/sound';
-import { noiseTile, portrait } from './ui/sprites';
+import { clearFx } from './ui/fx';
+import { logo } from './ui/logo';
+import { calm, startScene } from './ui/scene';
+import { sfx, unlockAudio } from './ui/sound';
+import { feltTile, livePortrait, noiseTile, woodRim } from './ui/sprites';
 import { TableClient } from './ui/table';
 import './ui/style.css';
 
 const app = document.getElementById('app')!;
-app.style.setProperty('--noise', `url(${noiseTile(7)})`);
+const rootStyle = document.documentElement.style;
+rootStyle.setProperty('--noise', `url(${noiseTile(7)})`);
+rootStyle.setProperty('--felt-tile', `url(${feltTile()})`);
+rootStyle.setProperty('--wood-rim', `url(${woodRim()})`);
+startScene(() => sfx.thunder());
+// Any first tap unlocks audio (browsers need a gesture), and buttons click.
+document.addEventListener('pointerdown', () => unlockAudio(), { capture: true });
+document.addEventListener('keydown', () => unlockAudio(), { capture: true });
+document.addEventListener(
+  'click',
+  (e) => {
+    const b = (e.target as HTMLElement).closest?.('button');
+    if (b && !b.closest('.hand') && !b.closest('.me')) sfx.ui();
+  },
+  { capture: true },
+);
 
 /** Everything about the current connection; reset by leave(). */
 interface Session {
@@ -33,6 +51,7 @@ function onMessage(msg: ToClient): void {
       s.seat = msg.seat;
       return;
     case 'lobby':
+      if (s.lobby && msg.lobby.seats.filter(Boolean).length > s.lobby.seats.filter(Boolean).length) sfx.join();
       s.lobby = msg.lobby;
       if (!s.table) renderLobby();
       return;
@@ -66,6 +85,8 @@ function leave(): void {
   s?.room?.peer.destroy();
   s?.guest?.peer.destroy();
   document.querySelectorAll('.overlay').forEach((o) => o.remove());
+  clearFx();
+  calm();
   menu();
 }
 
@@ -82,7 +103,7 @@ function startSolo(): void {
 
 async function startHosting(): Promise<void> {
   const host = new GameHost({ code: null, speed: SPEED });
-  const waiting = overlay([el('h2', '', '正在开房间……')]);
+  const waiting = overlay([el('div', 'spinner'), el('h2', '', '正在开房间……')], 'waiting');
   try {
     const room = await openRoom((conn: DataConnection) => {
       if (session?.host !== host) return conn.close();
@@ -109,7 +130,7 @@ async function startJoining(code: string): Promise<void> {
     toast('房间码是 5 位字母或数字。');
     return;
   }
-  const waiting = overlay([el('h2', '', '正在进入房间……')]);
+  const waiting = overlay([el('div', 'spinner'), el('h2', '', '正在进入房间……')], 'waiting');
   try {
     session = { mode: 'guest', seat: -1, send: () => {} };
     const guest = await joinRoom(code, onMessage, () => {
@@ -131,49 +152,62 @@ async function startJoining(code: string): Promise<void> {
 
 // ---------- screens ----------
 
-function screen(...children: HTMLElement[]): HTMLElement {
-  const box = el('div', 'screen');
+function screen(cls: string, ...children: HTMLElement[]): HTMLElement {
+  const box = el('div', `screen ${cls}`);
   box.append(...children);
   app.replaceChildren(box);
   return box;
 }
 
 function menu(): void {
-  const pics = el('div', 'title-portraits');
-  for (const c of CHARACTERS) pics.append(portrait(c.id));
+  const lineup = el('div', 'lineup');
+  CHARACTERS.forEach((c, i) => {
+    const seat = el('div', 'lineup-seat');
+    seat.style.setProperty('--d', `${i * -0.37}s`);
+    seat.append(livePortrait(c.id));
+    seat.title = c.name;
+    lineup.append(seat);
+  });
 
-  const solo = el('button', 'btn danger', '单人游戏（对战 AI）');
-  solo.onclick = () => {
-    unlockAudio();
-    startSolo();
-  };
+  const solo = el('button', 'btn danger big', '单人游戏');
+  solo.append(el('small', '', '对战 AI'));
+  solo.onclick = () => startSolo();
   const create = el('button', 'btn', '创建房间');
-  create.onclick = () => {
-    unlockAudio();
-    void startHosting();
-  };
+  create.onclick = () => void startHosting();
   const code = el('input', 'code-input');
   code.placeholder = '房间码';
   code.maxLength = 5;
   code.autocapitalize = 'characters';
+  code.spellcheck = false;
   const join = el('button', 'btn', '加入');
-  const doJoin = () => {
-    unlockAudio();
-    void startJoining(code.value);
-  };
+  const doJoin = () => void startJoining(code.value);
   join.onclick = doJoin;
   code.onkeydown = (e) => e.key === 'Enter' && doJoin();
   const joinRow = el('div', 'join-row');
   joinRow.append(code, join);
 
-  const rules = el(
-    'p',
-    'rules',
-    '每轮指定一张桌面牌。轮到你时扣下 1 到 3 张，声称都是桌面牌；小丑可以当任何牌。下家可以喊「骗子」开牌：撒谎的人、或者冤枉别人的人，要对自己扣一次左轮。最后活着的人赢。',
-  );
+  const rules = el('details', 'rules');
+  const sum = el('summary', '', '怎么玩');
+  const list = el('ol');
+  for (const line of [
+    '每轮指定一张桌面牌（Q、K 或 A），每人 5 张手牌。',
+    '轮到你时暗扣 1 到 3 张，声称它们都是桌面牌。小丑可以当任何牌。',
+    '下家可以跟牌，也可以喊「骗子」翻开上一手。',
+    '撒谎被抓的人，或者冤枉别人的人，对自己扣一次左轮。',
+    '六个弹槽，一发子弹，扳机次数不会重置。最后活着的人赢。',
+  ])
+    list.append(el('li', '', line));
+  rules.append(sum, list);
+
   const buttons = el('div', 'menu-buttons');
   buttons.append(solo, create, joinRow);
-  screen(el('h1', 'logo', 'WHOWILLDIE?'), pics, rules, buttons);
+  const title = el('div', 'title');
+  title.append(logo(), el('p', 'tagline', '一张牌，一把枪，一个骗子。'));
+  const foot = el('a', 'foot', '开源 · GitHub');
+  foot.href = 'https://github.com/David131131/WHOWILLDIE';
+  foot.target = '_blank';
+  foot.rel = 'noopener';
+  screen('menu', title, lineup, buttons, rules, foot);
 }
 
 function renderLobby(): void {
@@ -186,49 +220,69 @@ function renderLobby(): void {
   const head: HTMLElement[] = [];
   if (lobby.code) {
     const code = el('div', 'room-code');
-    code.append(el('span', '', '房间码'), el('b', '', lobby.code));
+    const b = el('b', '', lobby.code);
+    const copy = el('button', 'btn small', '复制');
+    copy.onclick = () => {
+      void navigator.clipboard?.writeText(lobby.code!).then(
+        () => toast('房间码已复制。'),
+        () => toast('复制失败，手动选中房间码吧。'),
+      );
+    };
+    const line = el('div', 'code-line');
+    line.append(b, copy);
+    code.append(el('span', '', '房间码'), line);
     head.push(code, el('p', 'hint', '把房间码发给朋友，他们在首页输入就能加入。最多 4 人，空位由 AI 补上。'));
   } else {
-    head.push(el('h2', '', '选择你的角色'));
+    head.push(el('h2', 'screen-title', '选择你的角色'));
   }
 
   const grid = el('div', 'roster');
-  for (const c of CHARACTERS) {
+  CHARACTERS.forEach((c, i) => {
     const owner = takenBy.get(c.id);
     const b = el('button', 'pick');
+    b.style.setProperty('--d', `${i * -0.41}s`);
     if (c.id === mine) b.classList.add('mine');
     if (owner !== undefined && owner !== s.seat) {
       b.classList.add('taken');
       b.disabled = true;
     }
-    b.append(portrait(c.id), el('b', '', c.name), el('span', '', c.blurb));
+    const pic = el('div', 'pick-pic');
+    pic.append(livePortrait(c.id));
+    b.append(pic, el('b', '', c.name), el('span', 'blurb', c.blurb), el('span', 'style', c.trait));
     if (owner !== undefined && owner !== s.seat) b.append(el('em', '', `玩家 ${owner + 1} 已选`));
-    b.onclick = () => s.send({ type: 'pick', character: c.id });
+    else if (c.id === mine) b.append(el('em', 'you', '你'));
+    b.onclick = () => {
+      if (c.id !== mine) sfx.select();
+      s.send({ type: 'pick', character: c.id });
+    };
     grid.append(b);
-  }
+  });
 
   const seats = el('div', 'seat-list');
   lobby.seats.forEach((seat, i) => {
-    const row = el('div', seat ? 'filled' : '');
+    const row = el('div', seat ? 'filled' : 'empty');
+    const icon = el('div', 'seat-icon');
+    if (seat?.character) icon.append(livePortrait(seat.character));
+    else icon.textContent = seat ? '?' : 'AI';
     const who = seat ? `${seat.character ? character(seat.character).name : '还没选'}${i === s.seat ? '（你）' : ''}${i === lobby.hostSeat ? ' · 房主' : ''}` : '空位 · 开局后由 AI 补上';
-    row.textContent = `${i + 1}. ${who}`;
+    row.append(icon, el('span', '', `${i + 1}. ${who}`));
     seats.append(row);
   });
 
   const actions = el('div', 'menu-buttons');
   if (s.mode !== 'guest') {
-    const start = el('button', 'btn danger', '开始游戏');
+    const start = el('button', 'btn danger big', '开始游戏');
     start.disabled = !mine;
     start.onclick = () => s.send({ type: 'start' });
     actions.append(start);
   } else {
-    actions.append(el('p', 'hint', mine ? '等待房主开始……' : '先选一个角色。'));
+    actions.append(el('p', 'hint waiting-dots', mine ? '等待房主开始' : '先选一个角色。'));
   }
   const back = el('button', 'btn', '离开');
   back.onclick = leave;
   actions.append(back);
 
-  screen(...head, grid, lobby.code ? seats : el('span'), actions);
+  screen('lobby', ...head, grid, lobby.code ? seats : el('span'), actions);
 }
 
 menu();

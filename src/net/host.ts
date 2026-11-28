@@ -19,8 +19,10 @@ export interface HostOptions {
 
 /** Thinking time before a bot acts. */
 const BOT_DELAY = 900;
-/** Roughly how long clients spend on the reveal + revolver animations. */
-const CHALLENGE_DELAY = 6500;
+/** Roughly how long clients spend on the reveal, revolver and re-deal animations. */
+const CHALLENGE_DELAY = 9500;
+/** Time for the opening shuffle and deal before the first bot moves. */
+const DEAL_DELAY = 1800;
 
 /**
  * Authoritative game host. Runs in the room creator's browser (or alone for single player):
@@ -151,7 +153,7 @@ export class GameHost {
     const { state, events } = createGame(names, (this.rng() * 2 ** 32) >>> 0);
     this.state = state;
     this.broadcastState(events);
-    this.pump();
+    this.pump(false, true);
   }
 
   private seatInfo(): SeatInfo[] {
@@ -186,14 +188,14 @@ export class GameHost {
   }
 
   /** If it's a bot's turn, schedule its move. */
-  private pump(afterChallenge = false): void {
+  private pump(afterChallenge = false, newDeal = false): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     const st = this.state;
     if (!st || st.phase !== 'turn' || this.closed) return;
     const seat = this.seats[st.current]!;
     if (seat.link) return;
-    const delay = (BOT_DELAY + (afterChallenge ? CHALLENGE_DELAY : 0)) * this.speed;
+    const delay = (BOT_DELAY + (afterChallenge ? CHALLENGE_DELAY : 0) + (newDeal ? DEAL_DELAY : 0)) * this.speed;
     const move = () => {
       this.timer = null;
       const now = this.state!;
