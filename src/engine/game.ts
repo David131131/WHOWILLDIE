@@ -33,7 +33,7 @@ function startRound(state: GameState, preferredStarter: number, events: GameEven
   const deck = shuffle(buildDeck(), rng);
   for (const p of state.players) p.hand = p.alive ? deck.splice(0, HAND_SIZE) : [];
   state.tableRank = RANKS[randInt(rng, RANKS.length)]!;
-  state.pile = [];
+  state.plays = [];
   state.lastPlay = null;
   state.round++;
   const starterPlayer = state.players[preferredStarter];
@@ -56,7 +56,7 @@ export function createGame(names: string[], seed: number = Date.now()): StepResu
     tableRank: 'Q',
     current: 0,
     lastPlay: null,
-    pile: [],
+    plays: [],
     round: 0,
     phase: 'turn',
     winner: null,
@@ -110,8 +110,8 @@ export function applyAction(prev: GameState, action: Action): StepResult {
     const cards = me.hand.filter((c) => ids.has(c.id));
     if (cards.length !== ids.size) throw new IllegalAction('Card not in hand');
     me.hand = me.hand.filter((c) => !ids.has(c.id));
-    state.pile.push(...cards);
     state.lastPlay = { playerId: me.id, cards };
+    state.plays.push(state.lastPlay);
     events.push({ type: 'played', playerId: me.id, count: cards.length });
 
     // Pass the turn to the next player who still holds cards. If nobody else does, the next alive

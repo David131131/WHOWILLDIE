@@ -72,10 +72,10 @@ describe('turns', () => {
     const me = state.players[state.current]!;
     const { state: s2, events } = applyAction(state, { type: 'play', playerId: me.id, cardIds: [me.hand[0]!.id, me.hand[1]!.id] });
     expect(s2.players[me.id]!.hand).toHaveLength(3);
-    expect(s2.pile).toHaveLength(2);
+    expect(s2.plays.flatMap((p) => p.cards)).toHaveLength(2);
     expect(s2.current).toBe((me.id + 1) % 4);
     expect(events).toEqual([{ type: 'played', playerId: me.id, count: 2 }]);
-    expect(state.pile).toHaveLength(0); // original state untouched
+    expect(state.plays).toHaveLength(0); // original state untouched
   });
 });
 
@@ -109,7 +109,7 @@ describe('calling liar', () => {
     const { state, events } = applyAction(s, { type: 'callLiar', playerId: 1 });
     expect(events.at(-1)).toMatchObject({ type: 'roundStarted', round: 2, starter: 0 });
     expect(state.lastPlay).toBeNull();
-    expect(state.pile).toHaveLength(0);
+    expect(state.plays).toHaveLength(0);
     expect(state.players.every((p) => p.hand.length === 5)).toBe(true);
   });
 

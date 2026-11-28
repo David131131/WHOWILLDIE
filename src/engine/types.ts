@@ -35,8 +35,8 @@ export interface GameState {
   current: number;
   /** The most recent face-down play this round, if any. */
   lastPlay: Play | null;
-  /** All cards played this round (face down on the table). */
-  pile: Card[];
+  /** Every face-down play made this round, in order. */
+  plays: Play[];
   round: number;
   phase: Phase;
   winner: number | null;
