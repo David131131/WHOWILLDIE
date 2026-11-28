@@ -2,7 +2,7 @@ import type { DataConnection } from 'peerjs';
 import { character, CHARACTERS, type CharacterId } from './characters';
 import { GameHost } from './net/host';
 import { joinRoom, openRoom, type Guest, type Room } from './net/peer';
-import type { ClientLink, LobbyInfo, ToClient, ToHost } from './net/protocol';
+import { cleanName, NAME_MAX, type ClientLink, type LobbyInfo, type ToClient, type ToHost } from './net/protocol';
 import { el, overlay, SPEED, toast } from './ui/dom';
 import { clearFx } from './ui/fx';
 import { logo } from './ui/logo';
@@ -42,6 +42,33 @@ interface Session {
   lobby?: LobbyInfo;
 }
 let session: Session | null = null;
+
+/** The name and look chosen on the online profile page, remembered between visits. */
+interface Profile {
+  name: string;
+  character: CharacterId;
+}
+function loadProfile(): Profile {
+  let name = '';
+  let ch: string | null = null;
+  try {
+    name = localStorage.getItem('wwd-name') ?? '';
+    ch = localStorage.getItem('wwd-character');
+  } catch {
+    /* storage blocked */
+  }
+  const valid = CHARACTERS.find((c) => c.id === ch);
+  return { name: cleanName(name), character: valid?.id ?? CHARACTERS[0]!.id };
+}
+function saveProfile(p: Profile): void {
+  try {
+    localStorage.setItem('wwd-name', p.name);
+    localStorage.setItem('wwd-character', p.character);
+  } catch {
+    /* storage blocked */
+  }
+}
+let profile = loadProfile();
 
 function onMessage(msg: ToClient): void {
   const s = session;
@@ -87,7 +114,9 @@ function leave(): void {
   document.querySelectorAll('.overlay').forEach((o) => o.remove());
   clearFx();
   calm();
-  menu();
+  // Leaving an online room goes back to the room screen; single player back to the title.
+  if (s && s.mode !== 'solo') roomScreen();
+  else menu();
 }
 
 /** A link to this same browser: deliver asynchronously, like the network would. */
@@ -119,6 +148,7 @@ async function startHosting(): Promise<void> {
     session = { mode: 'host', seat: 0, host, room, send: (m) => host.handle(0, m) };
     waiting.remove();
     host.addClient(localLink());
+    session.send({ type: 'profile', name: profile.name, character: profile.character });
   } catch (e) {
     waiting.remove();
     toast((e as Error).message || '开房间失败。');
@@ -142,6 +172,7 @@ async function startJoining(code: string): Promise<void> {
     if (!session) return guest.peer.destroy();
     session.guest = guest;
     session.send = guest.send;
+    guest.send({ type: 'profile', name: profile.name, character: profile.character });
   } catch (e) {
     session = null;
     toast((e as Error).message || '进不去这个房间。');
@@ -159,7 +190,7 @@ function screen(cls: string, ...children: HTMLElement[]): HTMLElement {
   return box;
 }
 
-function menu(): void {
+function lineupRow(): HTMLElement {
   const lineup = el('div', 'lineup');
   CHARACTERS.forEach((c, i) => {
     const seat = el('div', 'lineup-seat');
@@ -168,23 +199,22 @@ function menu(): void {
     seat.title = c.name;
     lineup.append(seat);
   });
+  return lineup;
+}
 
-  const solo = el('button', 'btn danger big', '单人游戏');
-  solo.append(el('small', '', '对战 AI'));
+function backButton(to: () => void, text = '返回'): HTMLButtonElement {
+  const b = el('button', 'btn', text);
+  b.onclick = to;
+  return b;
+}
+
+function menu(): void {
+  const solo = el('button', 'btn danger big', '单机模式');
+  solo.append(el('small', '', '你和 3 个 AI'));
   solo.onclick = () => startSolo();
-  const create = el('button', 'btn', '创建房间');
-  create.onclick = () => void startHosting();
-  const code = el('input', 'code-input');
-  code.placeholder = '房间码';
-  code.maxLength = 5;
-  code.autocapitalize = 'characters';
-  code.spellcheck = false;
-  const join = el('button', 'btn', '加入');
-  const doJoin = () => void startJoining(code.value);
-  join.onclick = doJoin;
-  code.onkeydown = (e) => e.key === 'Enter' && doJoin();
-  const joinRow = el('div', 'join-row');
-  joinRow.append(code, join);
+  const online = el('button', 'btn gold big', '联机模式');
+  online.append(el('small', '', '和朋友用房间码一起玩'));
+  online.onclick = () => profileScreen();
 
   const rules = el('details', 'rules');
   const sum = el('summary', '', '怎么玩');
@@ -200,14 +230,111 @@ function menu(): void {
   rules.append(sum, list);
 
   const buttons = el('div', 'menu-buttons');
-  buttons.append(solo, create, joinRow);
+  buttons.append(solo, online);
   const title = el('div', 'title');
   title.append(logo(), el('p', 'tagline', '一张牌，一把枪，一个骗子。'));
   const foot = el('a', 'foot', '开源 · GitHub');
   foot.href = 'https://github.com/David131131/WHOWILLDIE';
   foot.target = '_blank';
   foot.rel = 'noopener';
-  screen('menu', title, lineup, buttons, rules, foot);
+  screen('menu', title, lineupRow(), buttons, rules, foot);
+}
+
+/** Online, step 1: your name and your look. */
+function profileScreen(): void {
+  const step = el('p', 'step', '联机 · 第 1 步');
+  const title = el('h2', 'screen-title', '你叫什么？');
+  const name = el('input', 'name-input');
+  name.placeholder = '输入你的名字';
+  name.maxLength = 16;
+  name.value = profile.name;
+  name.spellcheck = false;
+  name.setAttribute('autocomplete', 'nickname');
+  const count = el('span', 'name-count');
+  const preview = el('div', 'profile-preview');
+  const pic = el('div', 'pick-pic');
+  const shownName = el('b');
+  preview.append(pic, shownName);
+
+  let chosen = profile.character;
+  const grid = el('div', 'roster compact');
+  const next = el('button', 'btn danger big', '下一步');
+  const refresh = () => {
+    const n = cleanName(name.value);
+    count.textContent = `${[...n].length}/${NAME_MAX}`;
+    shownName.textContent = n || '（还没起名字）';
+    pic.replaceChildren(livePortrait(chosen));
+    grid.querySelectorAll<HTMLElement>('.pick').forEach((b) => b.classList.toggle('mine', b.dataset.id === chosen));
+    next.disabled = !n;
+  };
+  CHARACTERS.forEach((c, i) => {
+    const b = el('button', 'pick');
+    b.dataset.id = c.id;
+    b.style.setProperty('--d', `${i * -0.41}s`);
+    const p = el('div', 'pick-pic');
+    p.append(livePortrait(c.id));
+    b.append(p, el('b', '', c.name), el('span', 'blurb', c.blurb));
+    b.onclick = () => {
+      if (chosen !== c.id) sfx.select();
+      chosen = c.id;
+      refresh();
+    };
+    grid.append(b);
+  });
+  name.oninput = refresh;
+  const go = () => {
+    const n = cleanName(name.value);
+    if (!n) {
+      toast('先起个名字。');
+      name.focus();
+      return;
+    }
+    profile = { name: n, character: chosen };
+    saveProfile(profile);
+    roomScreen();
+  };
+  next.onclick = go;
+  name.onkeydown = (e) => e.key === 'Enter' && go();
+  const nameRow = el('div', 'name-row');
+  nameRow.append(name, count);
+  const actions = el('div', 'menu-buttons');
+  actions.append(next, backButton(menu));
+  screen('profile', step, title, nameRow, preview, el('h2', 'screen-title small', '选一个形象'), grid, actions);
+  refresh();
+  if (!profile.name) name.focus();
+}
+
+/** Online, step 2: open a room or join one. */
+function roomScreen(): void {
+  const step = el('p', 'step', '联机 · 第 2 步');
+  const me = el('div', 'profile-preview');
+  const pic = el('div', 'pick-pic');
+  pic.append(livePortrait(profile.character));
+  const edit = el('button', 'btn small', '改名字/形象');
+  edit.onclick = () => profileScreen();
+  const who = el('div', 'who-line');
+  who.append(el('b', '', profile.name), edit);
+  me.append(pic, who);
+
+  const create = el('button', 'btn danger big', '创建房间');
+  create.append(el('small', '', '你当房主，把房间码发给朋友'));
+  create.onclick = () => void startHosting();
+  const code = el('input', 'code-input');
+  code.placeholder = '房间码';
+  code.maxLength = 5;
+  code.autocapitalize = 'characters';
+  code.spellcheck = false;
+  const join = el('button', 'btn', '进入房间');
+  const doJoin = () => void startJoining(code.value);
+  join.onclick = doJoin;
+  code.onkeydown = (e) => e.key === 'Enter' && doJoin();
+  const joinRow = el('div', 'join-row');
+  joinRow.append(code, join);
+  const or = el('div', 'or', '或者输入朋友的房间码');
+
+  const buttons = el('div', 'menu-buttons');
+  buttons.append(create, or, joinRow, backButton(profileScreen));
+  screen('rooms', step, me, buttons);
 }
 
 function renderLobby(): void {
@@ -249,7 +376,7 @@ function renderLobby(): void {
     const pic = el('div', 'pick-pic');
     pic.append(livePortrait(c.id));
     b.append(pic, el('b', '', c.name), el('span', 'blurb', c.blurb), el('span', 'style', c.trait));
-    if (owner !== undefined && owner !== s.seat) b.append(el('em', '', `玩家 ${owner + 1} 已选`));
+    if (owner !== undefined && owner !== s.seat) b.append(el('em', '', `${lobby.seats[owner]?.name ?? `玩家 ${owner + 1}`} 已选`));
     else if (c.id === mine) b.append(el('em', 'you', '你'));
     b.onclick = () => {
       if (c.id !== mine) sfx.select();
@@ -267,7 +394,7 @@ function renderLobby(): void {
     if (seat?.character) icon.append(livePortrait(seat.character));
     else icon.textContent = seat ? '?' : bot ? 'AI' : '—';
     const who = seat
-      ? `${seat.character ? character(seat.character).name : '还没选'}${i === s.seat ? '（你）' : ''}${i === lobby.hostSeat ? ' · 房主' : ''}`
+      ? `${seat.name ?? (seat.character ? character(seat.character).name : '还没选')}${seat.name && seat.character ? ` · ${character(seat.character).name}` : ''}${i === s.seat ? '（你）' : ''}${i === lobby.hostSeat ? ' · 房主' : ''}`
       : bot
         ? 'AI 对手'
         : '空位 · 不加 AI 就不坐人';

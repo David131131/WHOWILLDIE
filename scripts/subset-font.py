@@ -3,7 +3,7 @@
 Subsetting counts as a modification under the SIL OFL 1.1, so the output is renamed "WWD Pixel".
 
 Usage: python3 scripts/subset-font.py <full-font.woff2>
-Writes src/ui/fonts/wwd-pixel-12.woff2. Re-run after adding new Chinese text.
+Writes src/ui/fonts/wwd-pixel-12.woff2. Re-run after adding new Chinese text outside the common set.
 Needs: pip install fonttools brotli
 """
 import pathlib, re, sys
@@ -12,6 +12,13 @@ from fontTools import subset
 root = pathlib.Path(__file__).resolve().parent.parent
 chars = set(chr(c) for c in range(0x20, 0x7F))
 chars |= set('，。！？：；、（）「」…·—“”‘’《》×←→↑↓♪♫')
+# The 3,755 most common characters (GB2312 level 1), so player-typed names render in pixels too.
+for hi in range(0xB0, 0xD8):
+    for lo in range(0xA1, 0xFF):
+        try:
+            chars.add(bytes([hi, lo]).decode('gb2312'))
+        except UnicodeDecodeError:
+            pass
 for f in list((root / 'src').rglob('*.ts')) + [root / 'index.html']:
     chars |= set(ch for ch in f.read_text(encoding='utf-8') if ord(ch) > 0x7F)
 out = root / 'src' / 'ui' / 'fonts' / 'wwd-pixel-12.woff2'

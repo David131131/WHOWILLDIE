@@ -1,9 +1,11 @@
 import { chooseAction } from '../ai';
 import { character, CHARACTERS, type CharacterId } from '../characters';
 import { applyAction, createGame, createRng, IllegalAction, viewFor, type GameEvent, type GameState, type Rng } from '../engine';
-import { SEAT_COUNT, type ClientLink, type LobbyInfo, type SeatInfo, type TableView, type ToHost } from './protocol';
+import { cleanName, SEAT_COUNT, type ClientLink, type LobbyInfo, type SeatInfo, type TableView, type ToHost } from './protocol';
 
 interface Seat {
+  /** The player's chosen name; null for AI and for single player. */
+  name: string | null;
   character: CharacterId | null;
   /** null = AI-controlled. */
   link: ClientLink | null;
@@ -66,7 +68,7 @@ export class GameHost {
       return null;
     }
     const free = CHARACTERS.find((c) => !this.seats.some((s) => s?.character === c.id));
-    this.seats[id] = { character: free?.id ?? null, link, wasHuman: true };
+    this.seats[id] = { name: null, character: free?.id ?? null, link, wasHuman: true };
     this.bots[id] = false;
     link.send({ type: 'welcome', seat: id });
     this.broadcastLobby();
@@ -106,6 +108,19 @@ export class GameHost {
           return;
         }
         seat.character = msg.character;
+        this.broadcastLobby();
+        return;
+      }
+      case 'profile': {
+        if (this.started) return;
+        const name = cleanName(msg.name);
+        if (name) seat.name = name;
+        if (CHARACTERS.some((c) => c.id === msg.character)) {
+          if (this.seats.some((x, i) => i !== id && x?.character === msg.character)) {
+            if (seat.character)
+              seat.link?.send({ type: 'error', message: `${character(msg.character).name}已经被别人选了，先给你换成${character(seat.character).name}，可以在大厅里再换。` });
+          } else seat.character = msg.character;
+        }
         this.broadcastLobby();
         return;
       }
@@ -152,7 +167,7 @@ export class GameHost {
   private lobbyInfo(): LobbyInfo {
     return {
       code: this.code,
-      seats: this.seats.map((s, id) => (s ? { id, character: s.character } : null)),
+      seats: this.seats.map((s, id) => (s ? { id, name: s.name, character: s.character } : null)),
       hostSeat: 0,
       bots: this.bots.map((b, i) => b && !this.seats[i]),
     };
@@ -172,7 +187,7 @@ export class GameHost {
       if (!s) {
         if (this.code !== null && !this.bots[i]) continue;
         const pool = unused();
-        this.seats[i] = { character: pool[Math.floor(this.rng() * pool.length)]!.id, link: null, wasHuman: false };
+        this.seats[i] = { name: null, character: pool[Math.floor(this.rng() * pool.length)]!.id, link: null, wasHuman: false };
       } else if (!s.character) s.character = unused()[0]!.id;
     }
     // Close the gaps: players sit in seat order, and each connection maps to its place.
@@ -187,7 +202,7 @@ export class GameHost {
   }
 
   private newGame(): void {
-    const names = this.table.map((s) => character(s.character!).name);
+    const names = this.table.map((s) => this.displayName(s));
     const { state, events } = createGame(names, (this.rng() * 2 ** 32) >>> 0);
     this.state = state;
     this.broadcastState(events);
@@ -197,10 +212,15 @@ export class GameHost {
   private seatInfo(): SeatInfo[] {
     return this.table.map((s, id) => ({
       id,
+      name: this.displayName(s),
       character: s.character!,
       kind: s.link ? 'human' : 'bot',
       connected: !s.wasHuman || s.link !== null,
     }));
+  }
+
+  private displayName(s: Seat): string {
+    return s.name ?? character(s.character!).name;
   }
 
   viewOf(id: number): TableView {
