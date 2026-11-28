@@ -1,7 +1,7 @@
-import type { DataConnection } from 'peerjs';
 import { character, CHARACTERS, type CharacterId } from './characters';
 import { GameHost } from './net/host';
-import { joinRoom, normaliseCode, openRoom, type Guest, type Room } from './net/peer';
+import { joinLanRoom, LAN, listLanRooms, openLanRoom } from './net/lan';
+import { joinRoom, normaliseCode, openRoom, type Conn, type Guest, type Room } from './net/peer';
 import { cleanName, NAME_MAX, type ClientLink, type LobbyInfo, type ToClient, type ToHost } from './net/protocol';
 import { el, overlay, SPEED, toast } from './ui/dom';
 import { clearFx } from './ui/fx';
@@ -109,8 +109,8 @@ function leave(): void {
   session = null;
   s?.table?.destroy();
   s?.host?.close();
-  s?.room?.peer.destroy();
-  s?.guest?.peer.destroy();
+  s?.room?.close();
+  s?.guest?.close();
   document.querySelectorAll('.overlay').forEach((o) => o.remove());
   clearFx();
   calm();
@@ -130,19 +130,24 @@ function startSolo(): void {
   host.addClient(localLink());
 }
 
+/** Served by `npm run lan`: rooms go through that computer instead of the internet. */
+const net = LAN
+  ? { openRoom: (cb: (c: Conn) => void) => openLanRoom(cb, profile.name), joinRoom: joinLanRoom }
+  : { openRoom, joinRoom };
+
 async function startHosting(): Promise<void> {
   const host = new GameHost({ code: null, speed: SPEED });
   const waiting = overlay([el('div', 'spinner'), el('h2', '', '正在开房间……')], 'waiting');
   try {
-    const room = await openRoom((conn: DataConnection) => {
+    const room = await net.openRoom((conn: Conn) => {
       if (session?.host !== host) return conn.close();
       const id = host.addClient({ send: (m) => conn.open && conn.send(m) });
       if (id === null) {
         setTimeout(() => conn.close(), 500);
         return;
       }
-      conn.on('data', (d) => host.handle(id, d as ToHost));
-      conn.on('close', () => host.removeClient(id));
+      conn.onData((d) => host.handle(id, d));
+      conn.onClose(() => host.removeClient(id));
     });
     host.code = room.code;
     session = { mode: 'host', seat: 0, host, room, send: (m) => host.handle(0, m) };
@@ -164,13 +169,13 @@ async function startJoining(code: string): Promise<void> {
   const waiting = overlay([el('div', 'spinner'), el('h2', '', '正在进入房间……')], 'waiting');
   try {
     session = { mode: 'guest', seat: -1, send: () => {} };
-    const guest = await joinRoom(code, onMessage, () => {
+    const guest = await net.joinRoom(code, onMessage, () => {
       if (session?.guest === guest) {
         leave();
         toast('和房主的连接断开了。');
       }
     });
-    if (!session) return guest.peer.destroy();
+    if (!session) return guest.close();
     session.guest = guest;
     session.send = guest.send;
     guest.send({ type: 'profile', name: profile.name, character: profile.character });
@@ -213,8 +218,8 @@ function menu(): void {
   const solo = el('button', 'btn danger big', '单机模式');
   solo.append(el('small', '', '你和 3 个 AI'));
   solo.onclick = () => startSolo();
-  const online = el('button', 'btn gold big', '联机模式');
-  online.append(el('small', '', '和朋友用房间码一起玩'));
+  const online = el('button', 'btn gold big', LAN ? '局域网联机' : '联机模式');
+  online.append(el('small', '', LAN ? '连同一个 Wi-Fi 的朋友一起玩' : '和朋友用房间码一起玩'));
   online.onclick = () => profileScreen();
 
   const rules = el('details', 'rules');
@@ -243,7 +248,7 @@ function menu(): void {
 
 /** Online, step 1: your name and your look. */
 function profileScreen(): void {
-  const step = el('p', 'step', '联机 · 第 1 步');
+  const step = el('p', 'step', LAN ? '局域网 · 第 1 步' : '联机 · 第 1 步');
   const title = el('h2', 'screen-title', '你叫什么？');
   const name = el('input', 'name-input');
   name.placeholder = '输入你的名字';
@@ -309,7 +314,7 @@ function profileScreen(): void {
 
 /** Online, step 2: open a room or join one. */
 function roomScreen(): void {
-  const step = el('p', 'step', '联机 · 第 2 步');
+  const step = el('p', 'step', LAN ? '局域网 · 第 2 步' : '联机 · 第 2 步');
   const me = el('div', 'profile-preview');
   const pic = el('div', 'pick-pic');
   pic.append(livePortrait(profile.character));
@@ -342,8 +347,43 @@ function roomScreen(): void {
   const or = el('div', 'or', '或者输入朋友的房间码');
 
   const buttons = el('div', 'menu-buttons');
-  buttons.append(create, or, joinRow, backButton(profileScreen));
+  buttons.append(create, or, joinRow);
+  if (LAN) buttons.append(lanRoomList(), lanHint());
+  buttons.append(backButton(profileScreen));
   screen('rooms', step, me, buttons);
+}
+
+/** On the LAN server: rooms open right now, one tap to join. Refreshes while the screen is up. */
+function lanRoomList(): HTMLElement {
+  const box = el('div', 'lan-rooms');
+  const refresh = async () => {
+    if (!box.isConnected && box.dataset.started) return;
+    box.dataset.started = '1';
+    try {
+      const rooms = await listLanRooms();
+      box.replaceChildren();
+      if (!rooms.length) box.append(el('p', 'lan-empty', '现在还没有人开房间。'));
+      for (const r of rooms) {
+        const b = el('button', 'btn', `进入 ${r.name || '朋友'} 的房间`);
+        b.append(el('small', '', `${r.code} · ${r.players} 人`));
+        b.onclick = () => void startJoining(r.code);
+        box.append(b);
+      }
+    } catch {
+      box.replaceChildren(el('p', 'lan-empty', '连不上局域网服务器。'));
+    }
+    if (box.isConnected) setTimeout(() => void refresh(), 2000);
+  };
+  void refresh();
+  return box;
+}
+
+/** Where friends should point their browser. */
+function lanHint(): HTMLElement {
+  const p = el('p', 'lan-hint');
+  const url = LAN?.urls[0];
+  p.textContent = url ? `朋友连同一个 Wi-Fi，用浏览器打开 ${url}` : '这台电脑没连上局域网。';
+  return p;
 }
 
 function renderLobby(): void {
@@ -367,7 +407,12 @@ function renderLobby(): void {
     const line = el('div', 'code-line');
     line.append(b, copy);
     code.append(el('span', '', '房间码'), line);
-    head.push(code, el('p', 'hint', '把房间码发给朋友，他们在首页输入就能加入。最多 4 人；空位可以加 AI，不加就只有真人对战。'));
+    head.push(
+      code,
+      LAN
+        ? el('p', 'hint', `朋友连同一个 Wi-Fi，打开 ${LAN.urls[0] ?? '这台电脑的地址'}，点「局域网联机」就能看到你的房间。最多 4 人；空位可以加 AI。`)
+        : el('p', 'hint', '把房间码发给朋友，他们在首页输入就能加入。最多 4 人；空位可以加 AI，不加就只有真人对战。'),
+    );
   } else {
     head.push(el('h2', 'screen-title', '选择你的角色'));
   }

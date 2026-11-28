@@ -40,18 +40,39 @@ function openPeer(id?: string): Promise<Peer> {
   });
 }
 
+/** One guest as the host sees it, whatever carries the messages. */
+export interface Conn {
+  readonly open: boolean;
+  send(msg: ToClient): void;
+  close(): void;
+  onData(cb: (msg: ToHost) => void): void;
+  onClose(cb: () => void): void;
+}
+
 export interface Room {
   code: string;
-  peer: Peer;
+  close(): void;
+}
+
+function wrap(conn: DataConnection): Conn {
+  return {
+    get open() {
+      return conn.open;
+    },
+    send: (m) => conn.send(m),
+    close: () => conn.close(),
+    onData: (cb) => conn.on('data', (d) => cb(d as ToHost)),
+    onClose: (cb) => conn.on('close', cb),
+  };
 }
 
 /** Register a room code with the signaling server and accept guests. */
-export async function openRoom(onGuest: (conn: DataConnection) => void): Promise<Room> {
+export async function openRoom(onGuest: (conn: Conn) => void): Promise<Room> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode();
     try {
       const peer = await openPeer(PREFIX + code);
-      peer.on('connection', (conn) => conn.on('open', () => onGuest(conn)));
+      peer.on('connection', (conn) => conn.on('open', () => onGuest(wrap(conn))));
       // The signaling server drops idle or flaky sockets; while we are cut off, guests are told the
       // room doesn't exist. Reconnect (keeping the same id) so the room code keeps working.
       const keepAlive = () => {
@@ -71,7 +92,7 @@ export async function openRoom(onGuest: (conn: DataConnection) => void): Promise
         clearInterval(tick);
         document.removeEventListener('visibilitychange', keepAlive);
       });
-      return { code, peer };
+      return { code, close: () => peer.destroy() };
     } catch (e) {
       if ((e as { type?: string }).type !== 'unavailable-id') throw e;
     }
@@ -80,9 +101,8 @@ export async function openRoom(onGuest: (conn: DataConnection) => void): Promise
 }
 
 export interface Guest {
-  peer: Peer;
-  conn: DataConnection;
   send(msg: ToHost): void;
+  close(): void;
 }
 
 /** What someone typed, as a room code: no spaces, upper case. */
@@ -135,5 +155,5 @@ export async function joinRoom(code: string, onMessage: (msg: ToClient) => void,
   const { peer, conn } = link;
   conn.on('data', (d) => onMessage(d as ToClient));
   conn.on('close', onClose);
-  return { peer, conn, send: (msg) => conn.send(msg) };
+  return { send: (msg) => conn.send(msg), close: () => peer.destroy() };
 }
