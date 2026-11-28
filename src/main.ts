@@ -231,7 +231,7 @@ function renderLobby(): void {
     const line = el('div', 'code-line');
     line.append(b, copy);
     code.append(el('span', '', '房间码'), line);
-    head.push(code, el('p', 'hint', '把房间码发给朋友，他们在首页输入就能加入。最多 4 人，空位由 AI 补上。'));
+    head.push(code, el('p', 'hint', '把房间码发给朋友，他们在首页输入就能加入。最多 4 人；空位可以加 AI，不加就只有真人对战。'));
   } else {
     head.push(el('h2', 'screen-title', '选择你的角色'));
   }
@@ -259,20 +259,33 @@ function renderLobby(): void {
   });
 
   const seats = el('div', 'seat-list');
+  const bots = lobby.bots ?? [];
   lobby.seats.forEach((seat, i) => {
-    const row = el('div', seat ? 'filled' : 'empty');
+    const bot = !seat && !!bots[i];
+    const row = el('div', seat ? 'filled' : bot ? 'filled bot' : 'empty');
     const icon = el('div', 'seat-icon');
     if (seat?.character) icon.append(livePortrait(seat.character));
-    else icon.textContent = seat ? '?' : 'AI';
-    const who = seat ? `${seat.character ? character(seat.character).name : '还没选'}${i === s.seat ? '（你）' : ''}${i === lobby.hostSeat ? ' · 房主' : ''}` : '空位 · 开局后由 AI 补上';
-    row.append(icon, el('span', '', `${i + 1}. ${who}`));
+    else icon.textContent = seat ? '?' : bot ? 'AI' : '—';
+    const who = seat
+      ? `${seat.character ? character(seat.character).name : '还没选'}${i === s.seat ? '（你）' : ''}${i === lobby.hostSeat ? ' · 房主' : ''}`
+      : bot
+        ? 'AI 对手'
+        : '空位 · 不加 AI 就不坐人';
+    row.append(icon, el('span', 'seat-who', `${i + 1}. ${who}`));
+    if (!seat && s.mode === 'host') {
+      const t = el('button', 'btn small', bot ? '移除 AI' : '加 AI');
+      t.onclick = () => s.send({ type: 'setBot', seat: i, on: !bot });
+      row.append(t);
+    }
     seats.append(row);
   });
+  const players = lobby.seats.filter((x, i) => x || bots[i]).length;
 
   const actions = el('div', 'menu-buttons');
   if (s.mode !== 'guest') {
     const start = el('button', 'btn danger big', '开始游戏');
-    start.disabled = !mine;
+    start.disabled = !mine || (!!lobby.code && players < 2);
+    if (lobby.code) start.append(el('small', '', players < 2 ? '至少 2 人：等朋友，或加一个 AI' : `${players} 人开局`));
     start.onclick = () => s.send({ type: 'start' });
     actions.append(start);
   } else {
