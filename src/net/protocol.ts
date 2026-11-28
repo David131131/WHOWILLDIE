@@ -6,6 +6,8 @@ export const SEAT_COUNT = 4;
 
 export interface SeatInfo {
   id: number;
+  /** Display name: the player's own name, or the character's name for AI. */
+  name: string;
   character: CharacterId;
   kind: 'human' | 'bot';
   /** False when a human dropped and a bot took over their seat. */
@@ -22,7 +24,7 @@ export interface LobbyInfo {
   /** Room code, or null for a single-player table. */
   code: string | null;
   /** Human seats so far; bots are added at start. */
-  seats: (null | { id: number; character: CharacterId | null })[];
+  seats: (null | { id: number; name: string | null; character: CharacterId | null })[];
   hostSeat: number;
   /** Empty seats the host wants an AI in (online rooms only; single player always fills with AI). */
   bots: boolean[];
@@ -39,6 +41,8 @@ export type ToClient =
 /** Client → host. */
 export type ToHost =
   | { type: 'pick'; character: CharacterId }
+  /** Sent right after joining: the name and character chosen on the profile page. */
+  | { type: 'profile'; name: string; character: CharacterId }
   | { type: 'start' }
   /** Host only, before the game starts: put an AI in an empty seat, or take it out. */
   | { type: 'setBot'; seat: number; on: boolean }
@@ -49,3 +53,10 @@ export type ToHost =
 export interface ClientLink {
   send(msg: ToClient): void;
 }
+
+/** Trim a player name, drop control characters and cap its length. */
+export function cleanName(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return [...raw.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g, '').trim()].slice(0, NAME_MAX).join('');
+}
+export const NAME_MAX = 8;

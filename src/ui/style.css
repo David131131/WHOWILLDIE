@@ -740,3 +740,33 @@ body::after {
 .seat-list .seat-who { flex: 1; }
 .seat-list .bot { color: var(--dim); }
 .seat-list .btn.small { flex: 0 0 auto; }
+
+/* ---------- online: profile & rooms ---------- */
+.step { margin: 0; font-size: 12px; letter-spacing: 3px; color: var(--gold); text-shadow: 2px 2px 0 #000; }
+.screen-title.small { font-size: 12px; line-height: 12px; color: var(--dim); letter-spacing: 2px; }
+.name-row { position: relative; width: min(340px, 100%); }
+.name-input {
+  width: 100%;
+  font: inherit;
+  font-size: 24px;
+  line-height: 24px;
+  text-align: center;
+  color: var(--ink);
+  background: #0e0b0a;
+  border: 3px solid var(--line);
+  box-shadow: inset 3px 3px 0 #000;
+  padding: 12px 48px 12px 12px;
+  user-select: text;
+}
+.name-input::placeholder { color: var(--faint); }
+.name-input:focus { outline: 3px solid var(--gold); }
+.name-count { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--faint); }
+.profile-preview { display: flex; align-items: center; gap: 14px; padding: 8px 18px 8px 10px; background: rgba(10, 6, 6, 0.7); border: 2px solid #000; }
+.profile-preview canvas { width: 72px; height: 72px; animation: breathe 3s ease-in-out infinite; }
+.profile-preview b { font-weight: normal; font-size: 24px; line-height: 24px; color: var(--gold); text-shadow: 2px 2px 0 #000; }
+.who-line { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.roster.compact .pick { padding: 8px 6px 8px; }
+.roster.compact .pick canvas { width: 60px; height: 60px; }
+.or { font-size: 12px; color: var(--faint); margin-top: 6px; }
+.rooms .menu-buttons { width: min(380px, 100%); }
+@media (max-width: 760px) { .roster.compact { grid-template-columns: repeat(3, 1fr); gap: 6px; } .roster.compact .pick .blurb { display: none; } .roster.compact .pick b { font-size: 12px; line-height: 12px; } }

@@ -122,13 +122,13 @@ export class TableClient {
 
   private name(id: number): string {
     const v = this.view!;
-    const n = character(v.seats[id]!.character).name;
+    const n = v.seats[id]!.name ?? character(v.seats[id]!.character).name;
     return id === v.me ? `${n}（你）` : n;
   }
 
   private short(id: number): string {
     const v = this.view!;
-    return id === v.me ? '你' : character(v.seats[id]!.character).name;
+    return id === v.me ? '你' : (v.seats[id]!.name ?? character(v.seats[id]!.character).name);
   }
 
   private pushLog(msg: string): void {
@@ -246,7 +246,7 @@ export class TableClient {
       const backs = el('div', 'backs');
       const ch6 = chambers(0);
       const plate = el('div', 'plate');
-      plate.append(el('div', 'name', ch.name), trait);
+      plate.append(el('div', 'name', s.name ?? ch.name), trait);
       root.append(bubble, picBox, plate, backs, ch6);
       table.append(root);
       seats.set(id, { id, root, pic, picBox, bubble, trait, backs, chambers: ch6 });
@@ -334,7 +334,7 @@ export class TableClient {
       s.root.classList.toggle('active', v.current === s.id && v.phase === 'turn' && p.alive);
       s.root.classList.toggle('thinking', v.current === s.id && v.phase === 'turn' && !busy && info.kind === 'bot');
       s.root.classList.toggle('winner', v.phase === 'gameOver' && v.winner === s.id);
-      s.trait.textContent = !p.alive ? '已出局' : info.kind === 'human' ? '玩家' : info.connected ? `AI · ${ch.trait}` : '掉线 · AI 接管';
+      s.trait.textContent = !p.alive ? '已出局' : info.kind === 'human' ? (info.name && info.name !== ch.name ? `玩家 · ${ch.name}` : '玩家') : info.connected ? `AI · ${ch.trait}` : '掉线 · AI 接管';
       this.syncBacks(s.backs, p.handCount);
       setChambers(s.chambers, p.pulls);
     }
@@ -352,7 +352,7 @@ export class TableClient {
     const me = v.players[v.me]!;
     const ch = character(v.seats[v.me]!.character);
     d.mePic.setDead(!me.alive);
-    d.meName.textContent = me.alive ? `${ch.name}（你）` : '你（已死）';
+    d.meName.textContent = me.alive ? `${v.seats[v.me]!.name ?? ch.name}（你）` : '你（已死）';
     d.meBox.classList.toggle('dead', !me.alive);
     setChambers(d.meChambers, me.pulls);
     this.renderHand(v);
@@ -896,7 +896,7 @@ export class TableClient {
     buttons.push(leave);
     const row = el('div', 'btn-row');
     row.append(...buttons);
-    const name = character(v.seats[winner]!.character).name;
+    const name = v.seats[winner]!.name ?? character(v.seats[winner]!.character).name;
     this.endOverlay = overlay(
       [
         el('h1', won ? 'won' : 'died', won ? '你活下来了' : 'YOU DIED'),

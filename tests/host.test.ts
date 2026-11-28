@@ -166,4 +166,21 @@ describe('GameHost', () => {
     expect(host.started).toBe(true);
     host.close();
   });
+
+  it('shows each player\'s chosen name and swaps a taken character', async () => {
+    const host = new GameHost({ code: 'ABCDE', speed: 0, seed: 2 });
+    const a = fakePlayer(() => host, () => 0);
+    const b = fakePlayer(() => host, () => 1);
+    host.addClient(a.link);
+    host.addClient(b.link);
+    host.handle(0, { type: 'profile', name: '  大卫\u0007 ', character: 'cat' });
+    host.handle(1, { type: 'profile', name: '一个特别特别长的名字啊啊', character: 'cat' });
+    expect(b.inbox.some((m) => m.type === 'error')).toBe(true);
+    host.handle(0, { type: 'start' });
+    await until(() => lastView(a.inbox)?.phase === 'gameOver');
+    const v = lastView(b.inbox);
+    expect(v.seats[0]).toMatchObject({ name: '大卫', character: 'cat' });
+    expect(v.seats[1]!.name).toBe('一个特别特别长的');
+    expect(v.seats[1]!.character).not.toBe('cat');
+  });
 });
