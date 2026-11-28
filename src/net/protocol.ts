@@ -24,6 +24,8 @@ export interface LobbyInfo {
   /** Human seats so far; bots are added at start. */
   seats: (null | { id: number; character: CharacterId | null })[];
   hostSeat: number;
+  /** Empty seats the host wants an AI in (online rooms only; single player always fills with AI). */
+  bots: boolean[];
 }
 
 /** Host → client. */
@@ -38,6 +40,8 @@ export type ToClient =
 export type ToHost =
   | { type: 'pick'; character: CharacterId }
   | { type: 'start' }
+  /** Host only, before the game starts: put an AI in an empty seat, or take it out. */
+  | { type: 'setBot'; seat: number; on: boolean }
   | { type: 'action'; action: Action }
   | { type: 'restart' };
 

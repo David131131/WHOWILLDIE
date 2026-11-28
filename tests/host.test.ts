@@ -109,10 +109,61 @@ describe('GameHost', () => {
   it('turns away players once the game has started', () => {
     const host = new GameHost({ code: 'ABCDE', speed: 1 });
     host.addClient({ send: () => {} });
+    host.handle(0, { type: 'setBot', seat: 1, on: true });
     host.handle(0, { type: 'start' });
     const late: ToClient[] = [];
     expect(host.addClient({ send: (m) => late.push(m) })).toBeNull();
     expect(late[0]).toMatchObject({ type: 'closed' });
+    host.close();
+  });
+
+  it('plays an online room with just the humans when no AI is added', async () => {
+    const host = new GameHost({ code: 'ABCDE', speed: 0, seed: 11 });
+    const a = fakePlayer(() => host, () => 0);
+    const b = fakePlayer(() => host, () => 1);
+    const c = fakePlayer(() => host, () => 2);
+    host.addClient(a.link);
+    host.addClient(b.link);
+    host.addClient(c.link);
+    host.handle(0, { type: 'start' });
+    await until(() => lastView(a.inbox)?.phase === 'gameOver');
+    const v = lastView(b.inbox);
+    expect(v.players).toHaveLength(3);
+    expect(v.seats.every((s) => s.kind === 'human')).toBe(true);
+    expect(v.me).toBe(1);
+  });
+
+  it('adds AI only to the empty seats the host picks, closing gaps', async () => {
+    const host = new GameHost({ code: 'ABCDE', speed: 0, seed: 4 });
+    const a = fakePlayer(() => host, () => 0);
+    const gone: ToClient[] = [];
+    host.addClient(a.link);
+    host.addClient({ send: (m) => gone.push(m) });
+    const c = fakePlayer(() => host, () => 2);
+    host.addClient(c.link);
+    host.removeClient(1); // seat 1 is now empty
+    host.handle(0, { type: 'setBot', seat: 3, on: true });
+    host.handle(2, { type: 'setBot', seat: 1, on: true }); // only the host may
+    const lobby = a.inbox.filter((m) => m.type === 'lobby').at(-1) as Extract<ToClient, { type: 'lobby' }>;
+    expect(lobby.lobby.bots).toEqual([false, false, false, true]);
+    host.handle(0, { type: 'start' });
+    await until(() => lastView(a.inbox)?.phase === 'gameOver');
+    const v = lastView(c.inbox);
+    expect(v.seats.map((s) => s.kind)).toEqual(['human', 'human', 'bot']);
+    // The player from lobby seat 2 sits at table place 1 and acts from its own connection.
+    expect(v.me).toBe(1);
+  });
+
+  it('will not start an online room with one player and no AI', () => {
+    const host = new GameHost({ code: 'ABCDE', speed: 0 });
+    const inbox: ToClient[] = [];
+    host.addClient({ send: (m) => inbox.push(m) });
+    host.handle(0, { type: 'start' });
+    expect(host.started).toBe(false);
+    expect(inbox.at(-1)).toMatchObject({ type: 'error' });
+    host.handle(0, { type: 'setBot', seat: 2, on: true });
+    host.handle(0, { type: 'start' });
+    expect(host.started).toBe(true);
     host.close();
   });
 });

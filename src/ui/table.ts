@@ -231,12 +231,13 @@ export class TableClient {
     table.append(log, top);
 
     const n = v.players.length;
+    table.classList.add(`n${n}`);
     const seats = new Map<number, SeatDom>();
     for (let rel = 1; rel < n; rel++) {
       const id = (v.me + rel) % n;
       const s = v.seats[id]!;
       const ch = character(s.character);
-      const root = el('div', `seat ${SEAT_CLASS[n === 2 ? 2 : rel]}`);
+      const root = el('div', `seat ${n === 2 ? 'seat-top' : n === 3 ? (rel === 1 ? 'seat-left' : 'seat-right') : SEAT_CLASS[rel]}`);
       const picBox = el('div', 'portrait');
       const pic = livePortrait(s.character);
       picBox.append(el('div', 'seat-glow'), pic, el('div', 'think', '···'));

@@ -682,6 +682,9 @@ body::after {
 .flying { position: absolute; height: auto; transform-origin: 50% 50%; will-change: transform; }
 .fx-flash { position: absolute; inset: 0; mix-blend-mode: screen; }
 
+/* three players: nobody across the table, keep the top row as breathing room */
+.table.n3 { grid-template-rows: 96px 1fr auto; }
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 760px) {
@@ -692,6 +695,7 @@ body::after {
     padding: 46px 8px 8px;
     gap: 4px;
   }
+  .table.n3 { grid-template-rows: auto minmax(0, 1fr) auto; }
   .seat-left { grid-column: 1; grid-row: 1; }
   .seat-top { grid-column: 2; grid-row: 1; }
   .seat-right { grid-column: 3; grid-row: 1; }
@@ -733,3 +737,6 @@ body::after {
 .seat.flinch .portrait canvas, .me .who.flinch .portrait canvas { animation: flinch 0.4s steps(2) 2; }
 @keyframes flinch { 0% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
 @media (max-width: 760px) { .seat-list { grid-template-columns: 1fr; } }
+.seat-list .seat-who { flex: 1; }
+.seat-list .bot { color: var(--dim); }
+.seat-list .btn.small { flex: 0 0 auto; }
