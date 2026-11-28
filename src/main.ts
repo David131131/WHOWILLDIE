@@ -1,7 +1,7 @@
 import type { DataConnection } from 'peerjs';
 import { character, CHARACTERS, type CharacterId } from './characters';
 import { GameHost } from './net/host';
-import { joinRoom, openRoom, type Guest, type Room } from './net/peer';
+import { joinRoom, normaliseCode, openRoom, type Guest, type Room } from './net/peer';
 import { cleanName, NAME_MAX, type ClientLink, type LobbyInfo, type ToClient, type ToHost } from './net/protocol';
 import { el, overlay, SPEED, toast } from './ui/dom';
 import { clearFx } from './ui/fx';
@@ -156,7 +156,8 @@ async function startHosting(): Promise<void> {
 }
 
 async function startJoining(code: string): Promise<void> {
-  if (!/^[A-Za-z0-9]{5}$/.test(code.trim())) {
+  code = normaliseCode(code);
+  if (!/^[A-Z0-9]{5}$/.test(code)) {
     toast('房间码是 5 位字母或数字。');
     return;
   }
@@ -326,6 +327,10 @@ function roomScreen(): void {
   code.maxLength = 5;
   code.autocapitalize = 'characters';
   code.spellcheck = false;
+  code.oninput = () => {
+    const v = normaliseCode(code.value);
+    if (v !== code.value) code.value = v;
+  };
   const join = el('button', 'btn', '进入房间');
   const doJoin = () => void startJoining(code.value);
   join.onclick = doJoin;
