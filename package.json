@@ -1,0 +1,20 @@
+{
+  "name": "whowilldie",
+  "private": true,
+  "version": "0.1.0",
+  "description": "WHOWILLDIE? — a dark pixel-art bluffing card game for the browser",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "vite": "6.3.5",
+    "vitest": "3.2.4"
+  }
+}
