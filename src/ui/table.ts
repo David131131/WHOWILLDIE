@@ -47,6 +47,7 @@ interface Dom {
   roundNo: HTMLElement;
   rankCard: HTMLElement;
   rankShown: Rank | null;
+  dir: HTMLElement;
   pile: HTMLElement;
   deck: HTMLElement;
   status: HTMLElement;
@@ -257,7 +258,8 @@ export class TableClient {
     const roundNo = el('div', 'round-no');
     const rankCard = el('div', 'rank-card');
     const lbl = el('div', 'rank-label');
-    lbl.append(roundNo, el('span', '', '桌面牌'));
+    const dir = el('div', 'turn-dir');
+    lbl.append(roundNo, el('span', '', '桌面牌'), dir);
     sign.append(lbl, rankCard);
     const pile = el('div', 'pile');
     const deck = el('div', 'deck');
@@ -297,6 +299,7 @@ export class TableClient {
       felt,
       roundNo,
       rankCard,
+      dir,
       rankShown: null,
       pile,
       deck,
@@ -341,6 +344,8 @@ export class TableClient {
 
     // felt
     d.roundNo.textContent = `第 ${v.round} 轮`;
+    d.dir.textContent = v.direction === 1 ? '顺时针 ↻' : '逆时针 ↺';
+    d.dir.classList.toggle('ccw', v.direction === -1);
     if (d.rankShown !== v.tableRank) {
       d.rankShown = v.tableRank;
       d.rankCard.replaceChildren(card(v.tableRank));
@@ -587,8 +592,9 @@ export class TableClient {
       calm();
     }
     this.clearBubbles();
-    this.status = `第 ${e.round} 轮，桌面牌是 ${e.tableRank}。${this.name(e.starter)}先出。`;
-    this.pushLog(`第 ${e.round} 轮 · 桌面牌 ${e.tableRank}`);
+    const way = e.direction === 1 ? '顺时针' : '逆时针';
+    this.status = `第 ${e.round} 轮，桌面牌是 ${e.tableRank}，${way}出牌。${this.name(e.starter)}先出。`;
+    this.pushLog(`第 ${e.round} 轮 · 桌面牌 ${e.tableRank} · ${way}`);
 
     // Sweep the old pile away.
     const old = this.dom?.pile.querySelectorAll<HTMLElement>('.pile-card');
@@ -618,7 +624,7 @@ export class TableClient {
     let k = 0;
     for (let i = 0; i < 5; i++)
       for (let r = 0; r < n; r++) {
-        const id = (e.starter + r) % n;
+        const id = (((e.starter + r * e.direction) % n) + n) % n;
         const p = view.players[id]!;
         if (!p.alive || p.handCount <= i) continue;
         let target: HTMLElement | null;

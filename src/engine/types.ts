@@ -33,6 +33,8 @@ export interface GameState {
   tableRank: Rank;
   /** Whose turn it is. */
   current: number;
+  /** Turn order this round: 1 = clockwise (to the left), -1 = counter-clockwise. Alternates every round. */
+  direction: 1 | -1;
   /** The most recent face-down play this round, if any. */
   lastPlay: Play | null;
   /** Every face-down play made this round, in order. */
@@ -50,7 +52,7 @@ export type Action =
   | { type: 'callLiar'; playerId: number };
 
 export type GameEvent =
-  | { type: 'roundStarted'; round: number; tableRank: Rank; starter: number }
+  | { type: 'roundStarted'; round: number; tableRank: Rank; starter: number; direction: 1 | -1 }
   | { type: 'played'; playerId: number; count: number }
   | { type: 'liarCalled'; callerId: number; accusedId: number; revealed: Card[]; wasLie: boolean; loserId: number }
   | { type: 'triggerPulled'; playerId: number; died: boolean; pulls: number }

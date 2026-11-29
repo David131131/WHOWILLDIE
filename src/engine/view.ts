@@ -7,6 +7,8 @@ export interface PlayerView {
   hand: Card[];
   tableRank: Rank;
   current: number;
+  /** 1 = clockwise, -1 = counter-clockwise. */
+  direction: 1 | -1;
   round: number;
   /** Cards this player has put face down this round (they remember what they were). */
   myPlayed: Card[];
@@ -25,6 +27,7 @@ export function viewFor(state: GameState, me: number): PlayerView {
     hand: state.players[me]!.hand.slice(),
     tableRank: state.tableRank,
     current: state.current,
+    direction: state.direction,
     round: state.round,
     myPlayed: state.plays.filter((p) => p.playerId === me).flatMap((p) => p.cards),
     lastPlay: state.lastPlay ? { playerId: state.lastPlay.playerId, count: state.lastPlay.cards.length } : null,
