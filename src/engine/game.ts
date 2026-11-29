@@ -16,11 +16,11 @@ export function alivePlayers(state: GameState): Player[] {
   return state.players.filter((p) => p.alive);
 }
 
-/** Next alive player after `from` (wrapping, never `from` itself), optionally requiring cards in hand. */
+/** Next alive player after `from` in this round's direction (wrapping, never `from` itself), optionally requiring cards in hand. */
 function nextAlive(state: GameState, from: number, needCards = false): number | null {
   const n = state.players.length;
   for (let k = 1; k < n; k++) {
-    const p = state.players[(from + k) % n]!;
+    const p = state.players[(((from + k * state.direction) % n) + n) % n]!;
     if (p.alive && (!needCards || p.hand.length > 0)) return p.id;
   }
   return null;
@@ -36,9 +36,11 @@ function startRound(state: GameState, preferredStarter: number, events: GameEven
   state.plays = [];
   state.lastPlay = null;
   state.round++;
+  // Odd rounds go clockwise, even rounds counter-clockwise.
+  state.direction = state.round % 2 === 1 ? 1 : -1;
   const starterPlayer = state.players[preferredStarter];
   state.current = starterPlayer?.alive ? preferredStarter : nextAlive(state, preferredStarter)!;
-  events.push({ type: 'roundStarted', round: state.round, tableRank: state.tableRank, starter: state.current });
+  events.push({ type: 'roundStarted', round: state.round, tableRank: state.tableRank, starter: state.current, direction: state.direction });
 }
 
 export function createGame(names: string[], seed: number = Date.now()): StepResult {
@@ -55,6 +57,7 @@ export function createGame(names: string[], seed: number = Date.now()): StepResu
     players,
     tableRank: 'Q',
     current: 0,
+    direction: 1,
     lastPlay: null,
     plays: [],
     round: 0,

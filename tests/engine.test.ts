@@ -120,7 +120,50 @@ describe('calling liar', () => {
     expect(events[1]).toMatchObject({ type: 'triggerPulled', playerId: 0, died: true });
     expect(state.players[0]!.alive).toBe(false);
     expect(state.players[0]!.hand).toHaveLength(0);
-    expect(state.current).toBe(1);
+    // round 2 runs counter-clockwise, so the seat after the dead player is 3
+    expect(state.direction).toBe(-1);
+    expect(state.current).toBe(3);
+  });
+});
+
+describe('turn direction', () => {
+  it('alternates clockwise and counter-clockwise each round, starting from the loser', () => {
+    const { state, events } = createGame(NAMES, 4);
+    expect(state.direction).toBe(1);
+    expect(events.at(-1)).toMatchObject({ type: 'roundStarted', direction: 1 });
+    state.current = 1;
+    setHand(state, 1, ['A']);
+    let s = applyAction(state, { type: 'play', playerId: 1, cardIds: [1010] }).state;
+    expect(s.current).toBe(2); // clockwise: 1 -> 2
+    s.players[2]!.revolver = { bulletChamber: 5, pulls: 0 };
+    s.tableRank = 'A';
+    // honest play: the caller (2) loses, survives, and starts round 2 going the other way
+    const r2 = applyAction(s, { type: 'callLiar', playerId: 2 });
+    expect(r2.state.round).toBe(2);
+    expect(r2.state.direction).toBe(-1);
+    expect(r2.state.current).toBe(2);
+    expect(r2.events.at(-1)).toMatchObject({ type: 'roundStarted', starter: 2, direction: -1 });
+    setHand(r2.state, 2, ['A']);
+    r2.state.tableRank = 'A';
+    const s2 = applyAction(r2.state, { type: 'play', playerId: 2, cardIds: [1020] }).state;
+    expect(s2.current).toBe(1); // counter-clockwise: 2 -> 1
+    s2.players[1]!.revolver = { bulletChamber: 5, pulls: 0 };
+    const r3 = applyAction(s2, { type: 'callLiar', playerId: 1 });
+    expect(r3.state.direction).toBe(1);
+    expect(r3.state.current).toBe(1);
+  });
+
+  it('when the loser dies, the next round starts with the next living seat in the new direction', () => {
+    const { state } = createGame(NAMES, 4);
+    state.current = 1;
+    state.tableRank = 'A';
+    setHand(state, 1, ['Q']);
+    const s = applyAction(state, { type: 'play', playerId: 1, cardIds: [1010] }).state;
+    s.players[1]!.revolver = { bulletChamber: 0, pulls: 0 };
+    const { state: r2 } = applyAction(s, { type: 'callLiar', playerId: 2 }); // 1 lied and dies
+    expect(r2.players[1]!.alive).toBe(false);
+    expect(r2.direction).toBe(-1);
+    expect(r2.current).toBe(0); // counter-clockwise from 1 is 0
   });
 });
 
